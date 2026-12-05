@@ -50,7 +50,7 @@
                     <input type="password" name="mot_de_passe" required autocomplete="current-password" placeholder="••••••••••••">
                 </label>
                 <button class="bouton bouton-plein" type="submit">Se connecter</button>
-                <div class="comptes-demo">
+                <!-- <div class="comptes-demo">
                     <strong>Comptes de démonstration</strong> <small>· cliquez pour remplir</small>
                     <table>
                         <tr data-remplir="admin|Admin#Demo2026"><td><code>admin</code></td><td>Administrateur</td><td><code>Admin#Demo2026</code></td></tr>
@@ -58,7 +58,7 @@
                         <tr data-remplir="mag.fianar|Magasin#Demo2026"><td><code>mag.fianar</code></td><td>Magasinier (Fianarantsoa)</td><td><code>Magasin#Demo2026</code></td></tr>
                     </table>
                     <small>5 échecs consécutifs verrouillent le compte 15 minutes.</small>
-                </div>
+                </div> -->
             </form>
         </div>
     </section>
