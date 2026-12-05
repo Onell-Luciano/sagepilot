@@ -1,0 +1,80 @@
+name: sagepilot
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  env_file: .env
+  environment:
+    TZ: Indian/Antananarivo
+    DB_HOST: db
+    DB_PORT: "1433"
+    DB_NAME: SAGE_DEMO
+  volumes:
+    - ./src:/var/www/html/src
+    - ./templates:/var/www/html/templates
+    - ./public:/var/www/html/public
+    - ./tests:/var/www/html/tests
+    - ./docs:/var/www/html/docs
+    - ./bin:/var/www/html/bin
+    - ./phpunit.xml:/var/www/html/phpunit.xml:ro
+    - ./phpstan.neon:/var/www/html/phpstan.neon:ro
+    - rapports:/var/www/html/var/rapports
+  depends_on:
+    db-init:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express                 # édition gratuite : 10 Go par base, pas d'Agent, pas de compression de sauvegarde
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      MSSQL_BACKUP_DIR: /var/opt/mssql/backup
+      TZ: Indian/Antananarivo            # même fuseau que PHP : les horodatages SQL et applicatifs concordent
+    ports:
+      - "14330:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+
+  db-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    env_file: .env
+    environment:
+      RESET_DB: ${RESET_DB:-0}
+    volumes:
+      - ./sql:/sql:ro
+      - ./docker/init-db.sh:/init-db.sh:ro
+    entrypoint: ["/bin/bash", "/init-db.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    <<: *app
+    ports:
+      - "8090:80"
+
+  # Remplace SQL Server Agent (absent de l'édition Express) : sauvegardes,
+  # maintenance des index, rapport CFO mensuel, alertes.
+  planificateur:
+    <<: *app
+    command: ["php", "bin/sagepilot", "planificateur"]
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"                      # boîte de réception de test : http://localhost:8025
+
+volumes:
+  mssql-data:
+  rapports:

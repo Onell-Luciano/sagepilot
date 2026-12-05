@@ -1,0 +1,104 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Outil en ligne de commande de SagePilot.
+ *   init                         comptes de démonstration + import de la documentation dans le wiki
+ *   sauvegarde [FULL|DIFF|LOG]   sauvegarde vérifiée (CHECKSUM + RESTORE VERIFYONLY)
+ *   restauration-test            restaure la dernière sauvegarde dans SAGE_DEMO_TEST et mesure le RTO
+ *   maintenance                  REORGANIZE / REBUILD des index fragmentés
+ *   rapport-cfo [AAAA-MM] [--envoyer]
+ *   taches                       exécute une fois les tâches planifiées dues
+ *   tache CODE                   exécute une tâche précise maintenant (ex. SAUVEGARDE_FULL)
+ *   planificateur                boucle infinie (service Docker « planificateur »)
+ * Code de sortie non nul en cas d'échec : exploitable par cron ou le Planificateur de tâches Windows.
+ */
+
+use SagePilot\Core\App;
+use SagePilot\Core\Config;
+use SagePilot\Core\Database;
+use SagePilot\Service\BackupService;
+use SagePilot\Service\DemoInitialiser;
+use SagePilot\Service\Format;
+use SagePilot\Service\Planificateur;
+use SagePilot\Service\ReportService;
+use SagePilot\Service\WikiImporter;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+$config = Config::depuisEnvironnement();
+$c = App::conteneur($config);
+$commande = $argv[1] ?? 'aide';
+// Auteur inscrit dans l'audit SQL (SESSION_CONTEXT) pour les actions faites en ligne de commande
+$auteur = $commande === 'init' ? 'initialisation' : Planificateur::UTILISATEUR;
+$c->get(Database::class)->definirUtilisateur($auteur);
+$c->get(\SagePilot\Security\AuditLogger::class)->definirAuteurParDefaut($auteur);
+$sortie = static fn (string $m) => fwrite(STDOUT, '[' . date('Y-m-d H:i:s') . "] {$m}\n");
+
+try {
+    switch ($commande) {
+        case 'init':
+            if ($config->estDemo()) {
+                $comptes = $c->get(DemoInitialiser::class)->initialiser();
+                $sortie($comptes ? 'Comptes de démonstration initialisés : ' . implode(', ', $comptes) : 'Comptes déjà initialisés.');
+            }
+            $pages = $c->get(WikiImporter::class)->importer();
+            $sortie($pages ? 'Wiki : ' . count($pages) . ' page(s) importée(s) depuis docs/.' : 'Wiki à jour.');
+            break;
+
+        case 'sauvegarde':
+            $type = strtoupper($argv[2] ?? 'FULL');
+            $r = $c->get(BackupService::class)->sauvegarder($type, 'PLANIFIEE', Planificateur::UTILISATEUR);
+            $sortie(sprintf('%s : %s (%s, %s)', $type, $r['SV_Message'], Format::duree((int) $r['SV_DureeMs']), basename((string) $r['SV_Fichier'])));
+            exit((bool) $r['SV_VerifOk'] ? 0 : 1);
+
+        case 'restauration-test':
+            $r = $c->get(BackupService::class)->testerRestauration(Planificateur::UTILISATEUR);
+            $sortie(sprintf('%s — RTO %s', $r['TR_Message'], Format::duree((int) $r['TR_DureeTotaleMs'])));
+            exit((bool) $r['TR_CheckDbOk'] ? 0 : 1);
+
+        case 'maintenance':
+            foreach ($c->get(BackupService::class)->maintenance(Planificateur::UTILISATEUR) as $l) {
+                $sortie(sprintf('%s.%s %s : %s %% → %s %% (%s)', $l['TableNom'], $l['IndexNom'], $l['Action'], $l['FragAvant'], $l['FragApres'] ?? '?', $l['Message']));
+            }
+            break;
+
+        case 'rapport-cfo':
+            $mois = isset($argv[2]) && $argv[2] !== '--envoyer' ? $argv[2] : (new DateTimeImmutable('first day of previous month'))->format('Y-m');
+            $r = $c->get(ReportService::class)->genererCfo($mois, 'PLANIFIEE', Planificateur::UTILISATEUR, in_array('--envoyer', $argv, true));
+            $sortie($r['message'] . ' Fichier : ' . $r['fichier']);
+            break;
+
+        case 'taches':
+            foreach ($c->get(Planificateur::class)->executerTachesDues(new DateTimeImmutable()) as $m) {
+                $sortie($m);
+            }
+            break;
+
+        case 'tache':
+            $message = $c->get(Planificateur::class)->executer(strtoupper($argv[2] ?? ''), new DateTimeImmutable());
+            $sortie($message);
+            exit(str_starts_with($message, '[OK]') ? 0 : 1);
+
+        case 'planificateur':
+            $sortie('Planificateur démarré (vérification chaque minute).');
+            while (true) {
+                try {
+                    foreach ($c->get(Planificateur::class)->executerTachesDues(new DateTimeImmutable()) as $m) {
+                        $sortie($m);
+                    }
+                } catch (Throwable $e) {
+                    $sortie('Erreur : ' . $e->getMessage());   // la boucle survit à une base momentanément indisponible
+                }
+                sleep(60 - (int) date('s'));
+            }
+
+        default:
+            fwrite(STDOUT, "Usage : bin/sagepilot init|sauvegarde [FULL|DIFF|LOG]|restauration-test|maintenance|rapport-cfo [AAAA-MM] [--envoyer]|taches|planificateur\n");
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Échec : ' . $e->getMessage() . "\n");
+    exit(1);
+}

@@ -1,0 +1,6 @@
+/vendor/
+/var/rapports/*
+!/var/rapports/.gitkeep
+.env
+.phpunit.cache/
+.git

@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configuration de démonstration
+        run: cp .env.example .env
+
+      - name: Construction et démarrage de la pile (SQL Server Express + PHP)
+        run: docker compose up -d --build --wait app
+
+      - name: Analyse statique (PHPStan niveau 6)
+        run: docker compose exec -T app vendor/bin/phpstan analyse --no-progress --memory-limit=512M
+
+      - name: Tests unitaires
+        run: docker compose exec -T app vendor/bin/phpunit --testsuite unitaires
+
+      - name: Tests d'intégration (modèle de sécurité SQL, procédures, audit)
+        run: docker compose exec -T app vendor/bin/phpunit --testsuite integration
+
+      - name: Fumée HTTP (page de connexion)
+        run: curl -fsS http://localhost:8090/connexion | grep -q "SagePilot"
+
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose logs --tail=200
