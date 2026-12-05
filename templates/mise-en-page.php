@@ -35,13 +35,16 @@ $actif = static fn (string $lien) => $lien === '/' ? $chemin === '/' : str_start
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($titre ?? 'SagePilot') ?> — SagePilot</title>
     <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+    <link rel="preload" href="/assets/fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/assets/fonts/sora-var.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/assets/app.css">
     <script src="/assets/vendor/chart.umd.min.js" defer></script>
     <script src="/assets/app.js" defer></script>
 </head>
 <body>
+<div class="aurore" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
 <div class="appli">
-    <aside class="barre" aria-label="Navigation">
+    <aside class="barre" aria-label="Navigation"><div class="barre-verre">
         <a class="marque" href="/">
             <img src="/assets/logo.svg" alt="" width="34" height="34">
             <span><strong>SagePilot</strong><small>Supervision SAGE_DEMO</small></span>
@@ -72,7 +75,7 @@ $actif = static fn (string $lien) => $lien === '/' ? $chemin === '/' : str_start
                 <form method="post" action="/deconnexion"><?= $csrf->champ() ?><button type="submit" class="lien">Déconnexion</button></form>
             </div>
         <?php endif ?>
-    </aside>
+    </div></aside>
     <main class="principal" id="contenu">
         <?php foreach ($session->lireFlashs() as [$type, $message]): ?>
             <div class="flash flash-<?= e($type) ?>" role="status"><?= e($message) ?></div>

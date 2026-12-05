@@ -27,10 +27,12 @@ $qs = http_build_query(array_filter($periode->enParametres() + ['depot' => $depo
 ?>
 <div class="entete-page">
     <div>
+        <?php $prenom = isset($utilisateur) ? explode(' ', $utilisateur->nomComplet)[0] : ''; $h = (int) date('G'); ?>
+        <p class="surtitre"><?= $h < 18 ? 'Bonjour' : 'Bonsoir' ?><?= $prenom !== '' ? ' ' . e($prenom) : '' ?> · données à jour</p>
         <h1>Tableau de bord décisionnel</h1>
         <p><?= e($periode->libelle()) ?> · <?= $depot ? e($listeDepots[$depot]) : 'tous les dépôts' ?> · comparaison à la même période N-1</p>
     </div>
-    <div class="actions"><a class="bouton" href="/rapports">Rapport CFO</a></div>
+    <div class="actions"><a class="bouton" href="/analyses/abc">Analyse ABC</a><a class="bouton bouton-plein" href="/rapports">Rapport CFO</a></div>
 </div>
 
 <?= $vue->partiel('filtres', ['action' => '/', 'periode' => $periode, 'depot' => $depot, 'listeDepots' => $listeDepots]) ?>
